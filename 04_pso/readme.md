@@ -23,7 +23,7 @@ Tato varianta je nejrychlejší na u funkcí s hladkým průběhem, jako je Sphe
 Protože všeichni jedinci okamžitě vidí nejlepší řešení celého hejna, rychle se k němu snaží přiblížit.
 Naopak u funkcí s mnoha lokálními extrémy, jako je Rastrigin, se může stát, že se hejno slétne do lokálním minima a předčasně konverguje.
 
-## V3 - konstantí setrvačnost, kruh
+## V3 - konstantní setrvačnost, kruh
 Oproti hvězdě si tu jedinci předávají informace jen se svými nejbližšími sousedy v kruhu (3 vlevo a 3 vpravo).
 Zpráva o nejlepším nalezeném místě se tak hejnem šíří pomaleji.
 Na jednoduché funkci Sphere je kvůli tomu konvergence pomalejší než u V2, ale na funkci Rastrigin to může být výhoda,
