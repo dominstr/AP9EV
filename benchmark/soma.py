@@ -1,70 +1,65 @@
 import numpy as np
-import matplotlib.pyplot as plt
 
-
-def rastrigin(x: np.ndarray) -> float:
-    d = len(x)
-    return float(10.0 * d + np.sum(x ** 2 - 10.0 * np.cos(2.0 * np.pi * x)))
-
-
-def ackley(x: np.ndarray) -> float:
-    d = len(x)
-    sum_sq = np.sum(x ** 2)
-    sum_cos = np.sum(np.cos(2.0 * np.pi * x))
-    return float(-20.0 * np.exp(-0.2 * np.sqrt(sum_sq / d)) - np.exp(sum_cos / d) + 20 + np.e)
-
-
-def schwefel(x: np.ndarray) -> float:
-    d = len(x)
-    return float(418.9829 * d - np.sum(x * np.sin(np.sqrt(np.abs(x)))))
-
+strategies = {
+    "SOMA All-To-Best": ("all_to_best", 25),
+    "SOMA All-To-Random": ("all_to_random", 25),
+    "SOMA All-To-All": ("all_to_all", 10),
+}
 
 def soma(
-        function,
+        func,
+        dimension,
         bounds,
+        optimum,
         strategy="all_to_best",
-        pop_size=25,
+        population_size=25,
         step=0.3,
         path_length=3.0,
         prt=0.1,
         max_fes=10000,
+        stop_tol: float = 1e-8
 ):
     if strategy not in {"all_to_best", "all_to_all", "all_to_random"}:
         raise ValueError(f"Invalid strategy: {strategy}")
 
     rng = np.random.default_rng()
-    bounds = np.asarray(bounds, dtype=float)
-    dim = len(bounds)
-    lower_bound, upper_bound = bounds[:, 0], bounds[:, 1]
+    bounds_array = np.asarray(bounds, dtype=float)
+    if bounds_array.ndim == 1 and bounds_array.shape[0] == 2:
+        lower_bound = np.full(dimension, bounds_array[0], dtype=float)
+        upper_bound = np.full(dimension, bounds_array[1], dtype=float)
+    else:
+        lower_bound = bounds_array[:, 0]
+        upper_bound = bounds_array[:, 1]
 
     fes = 0
     best_x = None
     best_fitness = np.inf
-    convergence = []
-    pop_history = []
+    best_error = np.inf
+    history = []
 
     def evaluate(x):
-        nonlocal fes, best_x, best_fitness
-        if fes >= max_fes:
+        nonlocal fes, best_x, best_fitness, best_error
+        if fes >= max_fes or best_error < stop_tol:
             return np.inf
-        fit_value = float(function(x))
+        fit_value = float(func(x))
         fes += 1
+        err = abs(fit_value - optimum)
+        if err < best_error:
+            best_error = err
         if fit_value < best_fitness:
             best_fitness = fit_value
             best_x = x.copy()
-        convergence.append(best_fitness)
+        history.append((fes, best_error))
         return fit_value
 
     # Population init
-    pop = rng.uniform(lower_bound, upper_bound, size=(pop_size, dim))
+    pop = rng.uniform(lower_bound, upper_bound, size=(population_size, dimension))
+    fitness = np.full(population_size, np.inf, dtype=float)
 
-    fitness_list = []
-    for ind in pop:
-        value = evaluate(ind)
-        fitness_list.append(value)
-    fitness = np.array(fitness_list)
-
-    pop_history.append(pop.copy())
+    for i in range(population_size):
+        if fes >= max_fes or best_error < stop_tol:
+            break
+        fitness[i] = evaluate(pop[i])
 
     steps = np.arange(step, path_length + step, step)
 
@@ -73,17 +68,15 @@ def soma(
         local_best_fit = start_fit
 
         for step in steps:
-            if fes >= max_fes:
+            if fes >= max_fes or best_error < stop_tol:
                 break
 
-            prt_vector = (rng.random(dim) < prt).astype(float)
+            prt_vector = (rng.random(dimension) < prt).astype(float)
             if not np.any(prt_vector):
-                prt_vector[rng.integers(0, dim)] = 1.0
+                prt_vector[rng.integers(0, dimension)] = 1.0
 
             candidate = start_pos + (leader_pos - start_pos) * step * prt_vector
-
-            out =  (candidate < lower_bound) | (candidate > upper_bound)
-
+            out = (candidate < lower_bound) | (candidate > upper_bound)
             if np.any(out):
                 candidate[out] = rng.uniform(lower_bound[out], upper_bound[out])
 
@@ -94,18 +87,18 @@ def soma(
 
         return local_best_pos, local_best_fit
 
-    # Migration cycles
-    migration = 0
-    while fes < max_fes:
+    while fes < max_fes and best_error >= stop_tol:
         if strategy in {"all_to_best", "all_to_random"}:
             if strategy == "all_to_best":
                 leader_idx = int(np.argmin(fitness))
             else:
-                leader_idx = rng.integers(0, pop_size)
+                leader_idx = int(rng.integers(0, population_size))
             leader_pos = pop[leader_idx].copy()
 
-            for i in range(pop_size):
-                if i == leader_idx or fes >= max_fes:
+            for i in range(population_size):
+                if fes >= max_fes or best_error < stop_tol:
+                    break
+                if i == leader_idx:
                     continue
                 pop[i], fitness[i] = migrate_towards(pop[i], fitness[i], leader_pos)
 
@@ -113,12 +106,16 @@ def soma(
             new_pop = pop.copy()
             new_fitness = fitness.copy()
 
-            for i in range(pop_size):
+            for i in range(population_size):
+                if fes >= max_fes or best_error < stop_tol:
+                    break
                 best_i_pos = pop[i].copy()
                 best_i_fit = fitness[i]
 
-                for leader_idx in range(pop_size):
-                    if i == leader_idx or fes >= max_fes:
+                for leader_idx in range(population_size):
+                    if fes >= max_fes or best_error < stop_tol:
+                        break
+                    if i == leader_idx:
                         continue
                     cand_pos, cand_fit = migrate_towards(pop[i], fitness[i], pop[leader_idx])
                     if cand_fit < best_i_fit:
@@ -131,62 +128,10 @@ def soma(
             pop = new_pop
             fitness = new_fitness
 
-        migration += 1
-        pop_history.append(pop.copy())
-
     return {
         "best_x": best_x,
         "best_fitness": best_fitness,
+        "best_error": best_error,
         "fes": fes,
-        "convergence": convergence,
-        "pop_history": pop_history
+        "history": history,
     }
-
-if __name__ == "__main__":
-    FUNCTIONS = {
-        "Rastrigin": (rastrigin, (-5.12, 5.12)),
-        "Ackley": (ackley, (-32.768, 32.768)),
-        "Schwefel": (schwefel, (-500, 500)),
-    }
-
-    STRATEGIES = {
-        "SOMA All-To-Best": ("all_to_best", 25),
-        "SOMA All-To-Random": ("all_to_random", 25),
-        "SOMA All-To-All": ("all_to_all", 10),
-    }
-    dim = 10
-    max_fes = 30000
-    runs = 30
-    fes_axis = np.arange(1, max_fes + 1)
-
-    fig, axes = plt.subplots(
-        1, len(FUNCTIONS), figsize=(15, 4.5), constrained_layout=True
-    )
-
-    for ax, (func_name, (func, domain)) in zip(axes, FUNCTIONS.items()):
-        bounds = [domain] * dim
-
-        for label, (strategy, pop_size) in STRATEGIES.items():
-            runs_conv = np.zeros((runs, max_fes), dtype=float)
-
-            for run in range(runs):
-                res = soma(
-                    func,
-                    bounds,
-                    strategy=strategy,
-                    pop_size=pop_size,
-                    max_fes=max_fes,
-                )
-                runs_conv[run] = res["convergence"]
-
-            mean_curve = np.mean(runs_conv, axis=0)
-            ax.plot(fes_axis, mean_curve, label=label)
-
-        ax.set_yscale("log")
-        ax.set_xlabel("FES")
-        ax.set_ylabel("Mean best value f(x)")
-        ax.set_title(f"{func_name} (D={dim}, {runs} runs)")
-        ax.grid(True, alpha=0.3)
-        ax.legend()
-
-    plt.show()

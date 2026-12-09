@@ -1,25 +1,5 @@
 import numpy as np
 import struct
-import matplotlib.pyplot as plt
-
-dimension = 10
-population_size = 50
-max_evaluations = 10000
-elitism_percentage = 0.1
-runs = 10
-
-def schwefel_function(x):
-    dim = len(x)
-    return 418.9829 * dim - np.sum(x * np.sin(np.sqrt(np.abs(x))))
-
-
-def rastrigin_function(x):
-    A = 10
-    return A * len(x) + np.sum(x**2 - A * np.cos(2 * np.pi * x))
-
-
-def rosenbrock_function(x):
-    return np.sum(100 * (x[1:] - x[:-1]**2)**2 + (1 - x[:-1])**2)
 
 
 def bits_to_ieee754(bits_32, bounds_min, bounds_max):
@@ -62,7 +42,7 @@ def bits_to_bcd(bits_32):
     else:
         return value
 
-def decode_chromosome(chromosome_320, mode, bounds_min, bounds_max):
+def decode_chromosome(chromosome_320, dimension, mode, bounds_min, bounds_max):
     decoded_vector = []
 
     for D in range(dimension):
@@ -84,7 +64,7 @@ def decode_chromosome(chromosome_320, mode, bounds_min, bounds_max):
 
     return np.array(decoded_vector)
 
-def rank_selection(sorted_population):
+def rank_selection(sorted_population, population_size):
     ranks = np.arange(population_size, 0, -1)
     probabilities = ranks / np.sum(ranks)
     random_indices = np.random.choice(population_size, 2, p=probabilities)
@@ -128,35 +108,70 @@ def mutate_real_uniform(individual, bounds_min, bounds_max, p_mutation=0.1):
     return mutated
 
 
-def genetic_algorithm(mode, evaluations, fitness_function, bounds_min, bounds_max):
+def genetic_algorithm(
+        mode,
+        evaluations,
+        fitness_function,
+        bounds_min,
+        bounds_max,
+        dimension,
+        population_size,
+        elitism_percentage,
+        optimum,
+        p_mutation=0.1,
+        sigma=0.5,
+        stop_tol=1e-8
+):
     if mode in ["IEEE754", "Fixed_point", "BCD"]:
         is_binary = True
-    else:
+    elif mode in ["Gaussian", "Uniform"]:
         is_binary = False
+    else:
+        raise ValueError(f"Unsupported GA mode: {mode}")
 
-    fitness_values = []
+    fes = 0
+    best_fitness = np.inf
+    best_error = np.inf
+    best_x = None
+    best_fitness_history = []
+    error_history = []
+
+    def evaluate_chromosome(chrom):
+        nonlocal fes, best_fitness, best_error, best_x
+        if fes >= evaluations or best_error < stop_tol:
+            return np.inf
+
+        real_x = decode_chromosome(chrom, dimension, mode, bounds_min, bounds_max) if is_binary else chrom
+        fit = float(fitness_function(real_x))
+        fes += 1
+
+        err = abs(fit - optimum)
+        if err < best_error:
+            best_error = err
+        if fit < best_fitness:
+            best_fitness = fit
+            best_x = real_x.copy()
+
+        best_fitness_history.append(best_fitness)
+        error_history.append((fes, best_error))
+        return fit
 
     if is_binary:
         population = np.random.randint(0, 2, size=(population_size, dimension * 32))
-
-        for index in population:
-            fitness_values.append(fitness_function(decode_chromosome(index, mode, bounds_min, bounds_max)))
-
     else:
         population = np.random.uniform(bounds_min, bounds_max, size=(population_size, dimension))
-        for index in population:
-            fitness_values.append(fitness_function(index))
 
-    evaluations_count = population_size
-    best_fitness_history = []
+    fitness_values = np.full(population_size, np.inf, dtype=float)
+    for i in range(population_size):
+        if fes >= evaluations or best_error < stop_tol:
+            break
+        fitness_values[i] = evaluate_chromosome(population[i])
 
-    current_best = np.min(fitness_values)
-    best_fitness_history.extend([current_best] * population_size)
-    elites_count = int(population_size * elitism_percentage)
+    elites_count = max(1, int(population_size * elitism_percentage))
 
-    while evaluations_count < evaluations:
+
+    while fes < evaluations and best_error >= stop_tol:
         sorted_indices = np.argsort(fitness_values)
-        fitness_values = np.array(fitness_values)
         sorted_fitness = fitness_values[sorted_indices]
         sorted_population = population[sorted_indices]
 
@@ -165,7 +180,7 @@ def genetic_algorithm(mode, evaluations, fitness_function, bounds_min, bounds_ma
 
         # Doplnění populace
         while len(new_population) < population_size:
-            parent1, parent2 = rank_selection(sorted_population)
+            parent1, parent2 = rank_selection(sorted_population, population_size)
             child1, child2 = single_point_crossover(parent1, parent2)
 
             if is_binary:
@@ -173,11 +188,11 @@ def genetic_algorithm(mode, evaluations, fitness_function, bounds_min, bounds_ma
                 child2 = mutate_binary(child2)
             else:
                 if mode == "Gaussian":
-                    child1 = mutate_real_gaussian(child1, bounds_min, bounds_max)
-                    child2 = mutate_real_gaussian(child2, bounds_min, bounds_max)
+                    child1 = mutate_real_gaussian(child1, bounds_min, bounds_max, p_mutation=p_mutation, sigma=sigma)
+                    child2 = mutate_real_gaussian(child2, bounds_min, bounds_max, p_mutation=p_mutation, sigma=sigma)
                 else:
-                    child1 = mutate_real_uniform(child1, bounds_min, bounds_max)
-                    child2 = mutate_real_uniform(child2, bounds_min, bounds_max)
+                    child1 = mutate_real_uniform(child1, bounds_min, bounds_max, p_mutation=p_mutation)
+                    child2 = mutate_real_uniform(child2, bounds_min, bounds_max, p_mutation=p_mutation)
 
             new_population.append(child1)
             if len(new_population) < population_size:
@@ -185,60 +200,21 @@ def genetic_algorithm(mode, evaluations, fitness_function, bounds_min, bounds_ma
 
         population = np.array(new_population)
 
-        new_fitness = list(sorted_fitness[:elites_count])
+        new_fitness = np.full(population_size, np.inf, dtype=float)
+        new_fitness[:elites_count] = sorted_fitness[:elites_count]
+
         for i in range(elites_count, population_size):
-            if is_binary:
-                real_x = decode_chromosome(population[i], mode, bounds_min, bounds_max)
-                fit = fitness_function(real_x)
-            else:
-                fit = fitness_function(population[i])
-
-            new_fitness.append(fit)
-            evaluations_count += 1
-            best_fitness_history.append(np.min(new_fitness))
-
-            if evaluations_count >= evaluations:
+            if fes >= evaluations or best_error < stop_tol:
                 break
+            new_fitness[i] = evaluate_chromosome(population[i])
 
-        fitness_values = np.array(new_fitness)
+        fitness_values = new_fitness
 
-    best_fitness_history = best_fitness_history[:evaluations]
-    best_fitness = np.min(fitness_values)
-
-    return best_fitness, best_fitness_history
-
-
-if __name__ == "__main__":
-    functions = [
-        ("Schwefell", schwefel_function, -500, 500),
-        ("Rastrigin", rastrigin_function, -5.12, 5.12),
-        ("Rosenbrock", rosenbrock_function, -2.048, 2.048),
-    ]
-
-    modes = ["IEEE754", "Fixed_point", "BCD", "Gaussian", "Uniform"]
-
-    for function, fitness_function, b_min, b_max in functions:
-        plt.figure(figsize=(9,5))
-
-        for mode in modes:
-            all_runs_final = []
-            all_runs_history = []
-
-            for run in range(runs):
-                best_value, history = genetic_algorithm(mode, max_evaluations, fitness_function, b_min, b_max)
-                all_runs_final.append(best_value)
-                all_runs_history.append(history)
-
-            mean_history = np.mean(all_runs_history, axis=0)
-            plt.plot(mean_history, label=mode)
-            print(
-                f"Variant: {mode:12s} | Min: {np.min(all_runs_final):.4f} | Max: {np.max(all_runs_final):.4f} | Mean: {np.mean(all_runs_final):.4f} | Median: {np.median(all_runs_final):.4f} | Std: {np.std(all_runs_final):.4f}")
-
-        plt.yscale('log')
-        plt.title(f"Convergence - {function} (10D)")
-        plt.xlabel("Evaluations")
-        plt.ylabel("Fitness (Log)")
-        plt.grid(True)
-        plt.legend()
-        plt.show()
-
+    return {
+        "best_x": best_x,
+        "best_fitness": best_fitness,
+        "best_error": best_error,
+        "fes": fes,
+        "history": error_history,
+        "fitness_history": best_fitness_history,
+    }
