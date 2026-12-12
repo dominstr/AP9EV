@@ -351,8 +351,7 @@ def line_style_for_alg(alg_name: str):
     return "-"
 
 
-
 if __name__ == "__main__":
-    run_benchmark(14, runs=1)
-    # run_benchmark(15, runs=1)
-    # run_benchmark(20, runs=1)
+    run_benchmark(14, runs=31)
+    run_benchmark(15, runs=11)
+    run_benchmark(20, runs=11)
