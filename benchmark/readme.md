@@ -23,7 +23,7 @@ Zatímco samoadaptivní DE jDE a explorativnější DE rand/1 si vedly mnohem l�
 | GNBG-f14   | PSO V2: w=0.7, c=1.49618, Star     | 14155.3     | 3910.46     | 14118.2     |  5260.09     | 21581.4     |
 | GNBG-f14   | PSO V3: w=0.7, c=1.49618, Ring N=3 |  8478.73    | 3828.65     |  7746.57    |  3130.02     | 18238.8     |
  
-![GNBG-f14 convergence](benchmark/results_gnbg/convergence_f14.png)
+![GNBG-f14 convergence](results_gnbg/convergence_f14.png)
 Nejlepšího výsledku dosáhl adaptivní DE jDE.
 Za ním následují DE rand/1 a PSO V1.\
 Nejslabších výsledků naopak dosáhly algoritmy GA Real (Gaussian), DE best/1 a PSO V2.\
@@ -43,7 +43,7 @@ Nejslabších výsledků naopak dosáhly algoritmy GA Real (Gaussian), DE best/1
 | GNBG-f15   | PSO V2: w=0.7, c=1.49618, Star     |     6.27528 |    0.204795 |     6.23154 |     5.88251  |     6.91612 |
 | GNBG-f15   | PSO V3: w=0.7, c=1.49618, Ring N=3 |     6.12966 |    0.208627 |     6.11986 |     5.70071  |     6.59621 |
 
-![GNBG-f15 convergence](benchmark/results_gnbg/convergence_f15.png)
+![GNBG-f15 convergence](results_gnbg/convergence_f15.png)
 
 Na f15 je patrné, že prudký počáteční pokles účelové funkce neznamená nejlepší konečný výsledek.\
 U spousty algoritmů to bylo přesně naopak. Algoritmy, které konvergovaly zezačátku pomaleji dosáhly lepších výsledků.\
@@ -65,7 +65,7 @@ Nejslabších výsledků naopak dosáhl DE best/1, za ním GA Real (Gaussian) a 
 | GNBG-f20   | PSO V2: w=0.7, c=1.49618, Star     |    11.3106  |    1.48007  |    11.1494  |     8.36349  |    14.0387  |
 | GNBG-f20   | PSO V3: w=0.7, c=1.49618, Ring N=3 |     8.64837 |    2.01159  |     8.55205 |     5.13222  |    13.27    |
 
-![GNBG-f20 convergence](benchmark/results_gnbg/convergence_f20.png)
+![GNBG-f20 convergence](results_gnbg/convergence_f20.png)
 
 Na f20 je patrné, že i při zvýšeném počtu ohodnocení účelové funkce ve stovkách tisíců se některé algoritmy dále zlepšovaly.\
 S velkým odstupem nejlepších výsledků dosáhl DE jDE, za ním SOMA All-To-Best a poté dvojice PSO V1 spolu s DE rand/1.\
